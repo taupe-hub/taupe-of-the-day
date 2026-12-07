@@ -6,7 +6,7 @@ import { randomBytes } from 'node:crypto';
 const ID = /^[A-Za-z0-9_-]{10,32}$/;
 const IMG = /^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/;
 const MAX_IMG = 2_500_000;          // ~1.8 MB of JPEG
-const ACCESS = ['private', 'public']; // works with either kind of Blob store
+const ACCESS = ['private']; // this project's Blob store is private: letters open only through their link
 
 const clip = (v, n) => String(v ?? '').slice(0, n);
 
