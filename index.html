@@ -139,7 +139,7 @@ h2,.lead,.side h3{display:none}
 .chip{position:absolute;left:14px;top:14px;padding:6px 12px;border-radius:999px;background:rgba(0,0,0,.55);font-size:14.1px;color:#f6f2e9}
 .camerr{position:absolute;inset:0;border-radius:inherit;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center;color:rgba(246,242,233,.75);background:rgba(20,2,6,.9)}
 .camerr[hidden]{display:none}
-.cam.err{aspect-ratio:auto!important;max-width:100%!important}
+.cam.err{aspect-ratio:auto!important;max-width:100%!important;height:auto!important}
 .cam.err .camerr{position:relative;inset:auto;min-height:200px}
 .camerr .bar{width:100%;max-width:340px}
 .camerr .bar .btn:not(.tiny){flex:1 1 0;width:auto;font-size:13.3px;padding:0 6px}
@@ -189,6 +189,15 @@ h2,.lead,.side h3{display:none}
 .modal[hidden]{display:none}
 .modal .in{display:flex;flex-direction:column;align-items:center;gap:14px;max-height:100%}
 .modal img{max-width:min(92vw,700px);max-height:72vh;box-shadow:0 20px 60px rgba(80,20,25,.3)}
+.mimgs{display:flex;gap:10px;justify-content:center;align-items:flex-start;max-width:min(94vw,820px)}
+.mimgs figure{margin:0;display:flex;flex-direction:column;align-items:center;gap:6px;min-width:0}
+.mimgs figcaption{font-size:12.5px;color:var(--mute)}
+.mimgs.multi{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:'a a' 'b c';gap:10px 12px;width:100%;max-width:520px;box-sizing:border-box}
+.mimgs.multi figure:nth-child(1){grid-area:a}.mimgs.multi figure:nth-child(2){grid-area:b}.mimgs.multi figure:nth-child(3){grid-area:c}
+.mimgs.multi img{max-width:100%;max-height:24vh;object-fit:contain;box-shadow:0 8px 24px rgba(80,20,25,.22)}
+.mimgs.multi figure:nth-child(n+2) img{max-height:20vh}
+.mimgs.multi figure{width:100%}
+.modal .in{overflow:auto}
 .modal p{margin:0;color:var(--mute);font-size:14.1px;text-align:center}
 @media(max-width:900px){.lay-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.shoot,.edit{grid-template-columns:minmax(0,1fr)}.side{max-width:420px;width:100%;margin:0 auto}}
 @media(max-width:520px){.lay .box{height:240px}.stage canvas{max-height:60vh}.bar .btn:not(.tiny){flex:1 1 0;width:auto}#s1 .bar .btn{flex:none;width:180px}.bar .sp{display:none}.bar.shootbar{gap:8px}.shootbar .btn:not(.tiny){width:100%;font-size:14.1px;padding:0 6px}.shootbar .lft,.shootbar .rgt{min-width:0}.shootbar .mid .btn{width:110px!important}}
@@ -535,7 +544,7 @@ h2,.lead,.side h3{display:none}
 
 <div class="modal" id="modal" hidden>
   <div class="in">
-    <img id="modalImg" alt="저장된 사진">
+    <div class="mimgs" id="modalImgs"></div>
     <p id="modalMsg">다운로드가 안 됐다면 이미지를 길게 누르거나 우클릭해서 저장하세요.</p>
     <div class="bar" style="justify-content:center">
       <button class="sk btn pri" id="modalSave">저장하기</button>
@@ -681,8 +690,17 @@ $('toShoot').onclick = ()=>{
   // keep the shots when only the frame changed; start fresh when the layout changed
   if(S.shotsFor!==L.id||S.shots.length!==L.n){ S.shots=new Array(L.n).fill(null); S.bursts=new Array(L.n).fill(null); S.cache={}; S.done=false; S.shotsFor=L.id; }
   const [cw,ch]=cell(L); $('cam').style.aspectRatio=`${cw}/${ch}`; $('cam').style.setProperty('--ar',(cw/ch).toFixed(4));
-  go('s2'); resetPrint(); buildPrev(); setShootUI(); if(S.done) $('paper').classList.add('printed'); startCam();
+  go('s2'); sizeCam(); resetPrint(); buildPrev(); setShootUI(); if(S.done) $('paper').classList.add('printed'); startCam();
 };
+// size the camera box in px from the slot shape, so every browser (in-app/old WebViews included) keeps the exact ratio
+function sizeCam(){
+  const c=$('cam'); if(!S.layout) return; const [cw,ch]=cell(S.layout), ar=cw/ch;
+  c.style.width=''; c.style.height='';
+  const avail=(c.parentElement&&c.parentElement.clientWidth)||innerWidth;
+  const w=Math.max(160, Math.min(560, avail, innerHeight*.54*ar));
+  c.style.width=Math.round(w)+'px'; c.style.height=Math.round(w/ar)+'px';
+}
+addEventListener('resize',()=>{ if(document.getElementById('s2')&&!$('s2').hidden) sizeCam(); });
 $('back1').onclick = ()=>{ if(!S.busy){ go('s4'); renderFrameStep(); } };
 
 async function startCam(){
@@ -1007,33 +1025,53 @@ function externalURL(){
 if(IN_APP && externalURL() && location.protocol.startsWith('http')){ $('inapp').hidden=false; $('inappLink').href=externalURL(); }
 let pending=null;
 function downloadLink(blob,name){ const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download=name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url),60000); }
+async function downloadAll(items){ for(let k=0;k<items.length;k++){ downloadLink(items[k].blob,items[k].name); if(k<items.length-1) await sleep(450); } }
 async function saveNow(){
-  if(!pending) return;
-  const {blob,name}=pending;
-  const file=new File([blob],name,{type:blob.type});
-  if(PHONE && navigator.canShare && navigator.canShare({files:[file]})){
-    try{ await navigator.share({files:[file]}); $('modalMsg').textContent='공유 메뉴에서 "이미지 저장" 또는 "사진에 저장"을 고르면 앨범에 저장돼요.'; return; }
+  if(!pending||!pending.length) return;
+  const files=pending.map(({blob,name})=>new File([blob],name,{type:blob.type}));
+  if(PHONE && navigator.canShare && navigator.canShare({files})){
+    try{ await navigator.share({files}); $('modalMsg').textContent='공유 메뉴에서 "이미지 저장" 또는 "사진에 저장"을 고르면 앨범에 저장돼요.'; return; }
     catch(e){ if(e&&e.name==='AbortError'){ $('modalMsg').textContent='저장을 취소했어요. 이미지를 길게 눌러 저장할 수도 있어요.'; return; } }
   }
-  try{ downloadLink(blob,name); }catch(e){}
+  try{ await downloadAll(pending); }catch(e){}
   $('modalMsg').textContent = IN_APP ? '앱 안의 브라우저라 저장이 안 될 수 있어요. 이미지를 길게 눌러 저장하거나 크롬으로 열어 주세요.'
-    : PHONE ? '다운로드 폴더를 확인해 주세요. 없다면 이미지를 길게 눌러 저장하세요.' : '다운로드 폴더를 확인해 주세요.';
+    : PHONE ? '다운로드 폴더를 확인해 주세요.' : '다운로드 폴더를 확인해 주세요.';
 }
 const blobToURL = b => new Promise((res,rej)=>{ const r=new FileReader(); r.onload=()=>res(r.result); r.onerror=rej; r.readAsDataURL(b); });
-async function deliver(blob, name){
-  pending={blob,name};
-  // a data: URL (not blob:) so long-press 'Save image' works in phone browsers and in-app browsers too
-  try{ $('modalImg').src=await blobToURL(blob); }catch(e){ $('modalImg').src=URL.createObjectURL(blob); }
-  $('modal').hidden=false; $('modalSave').hidden=false;
+// items: [{blob,name,label}] — one or several images saved together
+async function deliver(items, name){
+  if(items instanceof Blob) items=[{blob:items,name}];
+  pending=items;
+  // only the first image (photo + letter) is shown; all of them are saved
+  const box=$('modalImgs'); box.innerHTML=''; box.classList.remove('multi');
+  for(const it of items.slice(0,1)){
+    const f=document.createElement('figure'), im=new Image(); im.alt=it.label||'저장할 이미지';
+    // a data: URL (not blob:) so long-press 'Save image' works in phone browsers and in-app browsers too
+    try{ im.src=await blobToURL(it.blob); }catch(e){ im.src=URL.createObjectURL(it.blob); }
+    f.appendChild(im);
+    box.appendChild(f);
+  }
+  const many=items.length>1;
+  $('modal').hidden=false; $('modalSave').hidden=false; setLabel('modalSave','저장하기');
   const ext=IN_APP?externalURL():null; $('modalExt').hidden=!ext; if(ext) $('modalExt').href=ext;
   if(dl){
-    try{ await dl.save({filename:name,data:blob}); $('modalMsg').textContent='저장했어요! 찾을 수 없다면 이미지를 길게 누르거나 우클릭하세요.'; return; }
+    try{ for(const it of items) await dl.save({filename:it.name,data:it.blob}); $('modalMsg').textContent='저장했어요!'; return; }
     catch(e){ if(e&&e.code==='declined'){ $('modalMsg').textContent='저장을 취소했어요. 이미지를 길게 누르거나 우클릭해서 저장할 수도 있어요.'; return; } }
   }
-  if(!PHONE){ downloadLink(blob,name); $('modalMsg').textContent='다운로드 폴더를 확인해 주세요. 없다면 이미지를 우클릭해서 저장하세요.'; $('modalSave').hidden=true; return; }
+  if(!PHONE){ await downloadAll(items); $('modalMsg').textContent='다운로드 폴더를 확인해 주세요.'+(many?' 브라우저가 "여러 파일 다운로드"를 물으면 허용해 주세요.':''); $('modalSave').hidden=true; return; }
   // phones: the share sheet needs a fresh tap, so ask for one
-  $('modalMsg').textContent = IN_APP ? '아래 "저장하기"를 누르거나 이미지를 길게 눌러 저장하세요. 안 되면 크롬으로 열어 주세요.'
-    : '아래 "저장하기"를 누르면 앨범에 저장할 수 있어요. 이미지를 길게 눌러 저장해도 돼요.';
+  $('modalMsg').textContent = IN_APP ? '아래 "저장하기"를 눌러 주세요. 안 되면 크롬으로 열어 주세요.'
+    : '아래 "저장하기"를 누르면 앨범에 저장돼요.';
+}
+// photo, letter, and both side by side — or just the photo when there's no letter
+async function saveSet(front,d){
+  const toB=c=>new Promise(r=>c.toBlob(r,'image/jpeg',.92)), base=fname('jpg').replace(/\.jpg$/,'');
+  if(!d||!String(d.msg||'').trim()) return deliver([{blob:await toB(front),name:base+'.jpg',label:'사진'}]);
+  const back=await letterCanvas(d,front.width,front.height), both=await cardWithLetter(front,d);
+  return deliver([
+    {blob:await toB(both),name:base+'-photo-letter.jpg',label:'사진 + 편지'},
+    {blob:await toB(front),name:base+'-photo.jpg',label:'사진'},
+    {blob:await toB(back),name:base+'-letter.jpg',label:'편지'}]);
 }
 $('modalSave').onclick = saveNow;
 $('modalClose').onclick = ()=>{ $('modal').hidden=true; };
@@ -1045,9 +1083,8 @@ $('saveJpg').onclick = async ()=>{
   lock(true,'JPG 만드는 중…'); await sleep(30);
   const f=filtered(S.filter), front=render(1,i=>f[i]);
   // the letter on the back is saved too, next to the photo
-  const c=await cardWithLetter(front,{to:$('lTo').value.trim(),from:$('lFrom').value.trim(),msg:$('lMsg').value,date:DATE});
-  const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',.92));
-  lock(false,'JPG 준비 완료'); deliver(blob, fname('jpg'));
+  await saveSet(front,{to:$('lTo').value.trim(),from:$('lFrom').value.trim(),msg:$('lMsg').value,date:DATE});
+  lock(false,'JPG 준비 완료');
 };
 $('saveGif').onclick = async ()=>{
   lock(true,'GIF 만드는 중… 0%'); await sleep(30);
@@ -1412,8 +1449,7 @@ const vflip = ()=>{ const c=$('vcard'); c.classList.toggle('flipped'); setLabel(
 $('vcard').onclick = vflip; $('vFlip').onclick = vflip;
 $('vSave').onclick = async ()=>{
   const im=await loadImg($('vImg').src), front=mk(im.naturalWidth,im.naturalHeight); front.getContext('2d').drawImage(im,0,0);
-  const c=await cardWithLetter(front,{to:$('vTo').textContent,from:$('vFrom').textContent,msg:$('vMsg').textContent,date:$('vDate').textContent});
-  deliver(await new Promise(r=>c.toBlob(r,'image/jpeg',.92)), fname('jpg')); };
+  await saveSet(front,{to:$('vTo').textContent,from:$('vFrom').textContent,msg:$('vMsg').textContent,date:$('vDate').textContent}); };
 $('vHome').addEventListener('click', e=>{ if(letterPrev){ e.preventDefault(); go(letterPrev); letterPrev=null; } });
 
 // '나도 편지 쓰기' always leads to the start of the service (same site, no letter id)
